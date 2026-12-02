@@ -413,7 +413,7 @@ test("🔴 2026-10-23 에 더한 다섯의 메뉴가 그 시스템의 것이다"
   assert.ok(has("dss-inventory", "settingsOhTemplates"), "재고 관리에 O/H 부품 템플릿이 없다");
   assert.ok(!has("dss-inventory", "quotes"), "재고 관리에 견적서가 섞였다");
   assert.ok(has("dss-board", "postNew"), "사내 게시판에 새 글 쓰기가 없다");
-  assert.ok(has("dss-leave", "calendar"), "휴가 관리에 달력이 없다");
+  assert.ok(has("dss-leave", "calendar"), "휴가/외근 관리에 달력이 없다");
   assert.ok(has("dss-rf-trouble", "weekly"), "RF 이슈관리에 주간보고가 없다");
   assert.ok(!has("dss-rf-trouble", "calendar"), "RF 이슈관리에 휴가 달력이 섞였다");
 

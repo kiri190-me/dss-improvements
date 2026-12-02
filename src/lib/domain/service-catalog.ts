@@ -286,7 +286,7 @@ export const SERVICE_CATALOG: readonly ServiceEntry[] = [
   {
     // 포털 등록: `dss-leave`.
     key: "dss-leave",
-    label: "DSS 휴가 관리",
+    label: "DSS 휴가/외근 관리",
     /** 이름과 차례는 그 저장소 머리말(dss-leave/src/components/AppHeader.tsx)의 `NavLink` 그대로다. */
     menus: [
       { key: "calendar", label: "달력" }, // /
