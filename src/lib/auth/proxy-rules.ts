@@ -27,12 +27,16 @@
  * 한다. proxy 는 그 방어선을 **옮기는 것이 아니라**, 그 앞에 「가려던 주소를 주워
  * 담는 자리」를 하나 더 두는 것이다. 그래서 둘 다 필요하다:
  *
- *   쿠키가 아예 없다  → proxy 가 곧바로 로그인 통로로 보낸다(주소를 싣고)
+ *   쿠키가 아예 없다 + 화면을 여는 요청
+ *                     → proxy 가 곧바로 로그인 통로로 보낸다(주소를 싣고)
+ *   쿠키가 아예 없다 + 화면 안에서 보낸 요청(fetch·XHR·<img src>)
+ *                     → 되돌리지 않고 401 과 JSON 을 그대로 돌려준다
+ *                       (까닭은 아래 isScreenRequest 머리말)
  *   쿠키는 있으나 무효 → proxy 는 통과시키고, 대신 지금 주소를 요청 머리말에
  *                       실어 보낸다. requireSession 이 그 머리말을 받아 같은
  *                       주소를 싣고 로그인 통로로 보낸다.
  *
- * 두 번째 길이 없으면 만료·위조된 쿠키를 든 사람은 여전히 주소를 잃는다.
+ * 마지막 길이 없으면 만료·위조된 쿠키를 든 사람은 여전히 주소를 잃는다.
  */
 import { safeReturnTo } from "./return-to";
 
@@ -129,6 +133,61 @@ export function isGuardedPath(pathname: string): boolean {
   if (path.includes(".")) return false;
 
   return true;
+}
+
+/**
+ * 브라우저가 「이 요청이 무엇을 하려는 것인지」를 스스로 적어 보내는 머리말 둘.
+ * `Sec-` 로 시작하는 이름이라 화면의 코드가 제 손으로 붙이거나 고칠 수 없다
+ * (fetch 가 막는 forbidden header name) — 브라우저가 적은 값만 온다.
+ */
+const SEC_FETCH_MODE_HEADER = "sec-fetch-mode";
+const SEC_FETCH_DEST_HEADER = "sec-fetch-dest";
+
+/**
+ * 이 요청은 **화면을 여는 요청**인가(주소창·링크·폼 제출), 아니면 이미 열린
+ * 화면 **안에서** 코드가 보낸 요청인가(fetch·XMLHttpRequest·`<img src>`).
+ *
+ * ── 🔴 왜 이 갈래가 필요한가 ───────────────────────────────────────────
+ * 개선요청 화면을 열어 둔 채 로그인 시간이 지나면 쿠키가 사라진다(쿠키에 만료
+ * 시각이 박혀 있다). 그 뒤 **스크린샷 올리기**(components/improvement-requests/
+ * ImprovementRequestScreenshots.tsx 의 `fetch(..., { method: "POST" })`)가
+ * 나가면, 그것까지 303 으로 로그인 통로에 보내게 된다. 올리는 코드는
+ * `response.json()` 으로 `{ error, code }` 를 읽는데 엉뚱한 것을 받는다.
+ *
+ * 🔵 **지금 당장 「조용한 성공」이 되지는 않는다** — 로그인 통로가 GET 만 받아
+ * 405 로 끝난다(2026-12-07 실측). 그래도 고치는 까닭은 셋이다: (1) 안전한 까닭이
+ * 「로그인 통로가 마침 GET 만 받아서」라는 우연이고 그 라우트가 POST 를 받게 되는
+ * 날 조용히 뒤집힌다 (2) 「받을 수 없는 방식(405)」은 「로그인이 풀렸다」는 뜻이
+ * 아니라 쓰는 사람도 나중에 로그를 보는 사람도 헤맨다 (3) 고치면 401 과 또렷한
+ * 문구가 올리기 실패 목록에 그대로 뜬다.
+ *
+ * ── 무엇을 보고 가르나 ─────────────────────────────────────────────────
+ *   Sec-Fetch-Mode: navigate   주소창 입력 · 링크 클릭 · 폼 제출 · `<iframe>`
+ *   Sec-Fetch-Dest: document   그 가운데 **맨 위 창**을 바꾸는 것
+ *   Sec-Fetch-Mode: cors · same-origin · no-cors
+ *                              fetch · XMLHttpRequest · `<img src>` · `<script src>`
+ *
+ * 🔴 **둘 중 하나라도 「화면」이라고 말하면 화면으로 친다.** 두 머리말은 한 벌로
+ * 들어온 것이라(Chrome 76·80, Firefox 90) 보통 함께 오거나 함께 없다. 그래도
+ * 어느 한쪽만 오는 쪽을 만나면 **틀리는 방향이 지금 동작(303)** 이 되게 둔다 —
+ * 새로 깨뜨리지 않는 쪽이다. Mode 하나만 보면 `<iframe>` 까지 303 으로 함께
+ * 가는데(Dest 는 iframe 이다) 그것이 맞다: 거기도 「문서를 여는 자리」다.
+ *
+ * 🔴 **머리말이 둘 다 없으면 화면으로 친다.** 구형 브라우저·curl·알 수 없는
+ * 쪽이 그렇다. 모르는 것을 401 로 보내면 지금 되던 것이 깨진다.
+ *
+ * 🔵 Next 의 화면 전환(RSC fetch)은 Sec-Fetch-Mode: cors 로 오므로 여기서 401 을
+ * 받는다 — 그래도 길을 잃지 않는다. Next 의 라우터는 **RSC 가 아닌 답이나 2xx 가
+ * 아닌 답을 받으면 그 주소로 통째 이동(MPA)** 하고, 그 이동은 navigate 라 303 을
+ * 받아 로그인으로 간다. 근거는 저장소 안의 Next 소스다:
+ *   node_modules/next/dist/client/components/router-reducer/fetch-server-response.js
+ *   `if (!isFlightResponse || !res.ok || !res.body) return doMpaNavigation(...)`
+ */
+export function isScreenRequest(headers: Headers): boolean {
+  const mode = headers.get(SEC_FETCH_MODE_HEADER)?.toLowerCase() ?? null;
+  const dest = headers.get(SEC_FETCH_DEST_HEADER)?.toLowerCase() ?? null;
+  if (mode === null && dest === null) return true;
+  return mode === "navigate" || dest === "document";
 }
 
 /**
