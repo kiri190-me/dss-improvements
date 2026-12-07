@@ -307,7 +307,12 @@ test("🔴 이 사이트는 **서버**에서 묻는다 — 브라우저로 나�
 });
 
 test("🔴 넘기는 값 셋이 전부 검증된 세션에서 온다 — 클라이언트가 보낸 값이 아니다", () => {
-  assert.match(appLayout, /const user = await requireSession\(\);/);
+  // 🔴 2026-12 부터 requireSession 이 proxy 가 실어 둔 「가려던 주소」를 받는다
+  // (로그인하지 않은 채 연 주소로 로그인 뒤 돌아가기 위해서 — proxy-rules.test.ts).
+  // 그 인자는 돌아갈 곳을 고르는 데만 쓰이고, user 자체는 여전히 requireSession
+  // 안의 getSessionUser(쿠키 → DB)에서만 나온다 — 이 시험이 지키려는 것은
+  // 그대로다.
+  assert.match(appLayout, /const user = await requireSession\(requestedAddress\);/);
   // 포털에 물을 열쇠 · 확인 기록을 거를 사람 · 자체 알림을 실을지 정하는 역할.
   // 🔴 셋 다 `user.` 에서 온다. 하나라도 쿼리스트링이나 폼에서 오면 남의 알림을
   //    들여다보거나 남의 종을 대신 읽음 처리할 수 있다.

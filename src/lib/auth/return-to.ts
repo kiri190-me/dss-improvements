@@ -134,11 +134,28 @@ function decodedOnce(value: string): string | null {
  *
  * /api/auth/sso/start 를 가리키면 로그인을 마치고 다시 로그인을 시작하는
  * 무한 되돌기가 된다. 콜백·백채널 로그아웃도 사람이 볼 화면이 아니다.
+ *
+ * 🔴 2026-12 에 `/api/integration` 을 더했다. 그 아래 둘
+ * (api/integration/notifications · api/integration/notification-settings)은
+ * 포털이 **서버 대 서버**로 Bearer 토큰을 들고 두드리는 통로다
+ * (app/api/integration/notifications/route.ts ·
+ *  app/api/integration/notification-settings/route.ts 의
+ *  verifyPortalServiceToken). 사람이 **브라우저로** 그 주소에 도착해도 세션
+ * 쿠키뿐 토큰이 없으니 401 JSON 만 본다 — 로그인을 마치고 돌아갈 화면이 아니다.
+ * (proxy-rules.ts 의 UNGUARDED_PREFIXES 가 이 경로를 애초에 프록시 되돌기 대상에서
+ * 빼는 것과 **같은 판단**이다 — 이 함수는 그 판단을 돌아갈 곳 고르기 쪽에서도
+ * 한 번 더 지킨다.)
+ *
  * 대소문자를 내려 견주는 것은 규칙을 글자 모양에 기대지 않기 위해서다.
  */
 function isLoginPlumbing(value: string): boolean {
   const path = value.split(/[?#]/, 1)[0].toLowerCase();
-  return path === "/api/auth" || path.startsWith("/api/auth/");
+  return (
+    path === "/api/auth" ||
+    path.startsWith("/api/auth/") ||
+    path === "/api/integration" ||
+    path.startsWith("/api/integration/")
+  );
 }
 
 /**

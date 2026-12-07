@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+
 import { AcknowledgeOwnNotificationsOnMount } from "@/components/AcknowledgeOwnNotificationsOnMount";
 import { ImprovementRequestsScreen } from "@/components/improvement-requests/ImprovementRequestsScreen";
 import {
@@ -7,6 +9,7 @@ import {
 } from "@/lib/auth/improvement-request-authorization";
 import { requireSession } from "@/lib/auth/guards";
 import { listImprovementRequests } from "@/lib/db/queries/improvement-requests";
+import { RETURN_TO_HEADER } from "@/lib/auth/proxy-rules";
 import { acknowledgeAllOwnNotificationsAction } from "@/lib/server/actions/notification-acknowledgements";
 
 /**
@@ -34,7 +37,12 @@ import { acknowledgeAllOwnNotificationsAction } from "@/lib/server/actions/notif
  * (AcknowledgeOwnNotificationsOnMount).
  */
 export default async function HomePage() {
-  const user = await requireSession();
+  // (app)/layout.tsx 와 같은 까닭으로 여기서도 머리말을 읽는다 — 레이아웃이
+  // 이미 requireSession 을 불렀어도, 이 화면이 **따로** requireSession 을
+  // 부르는 한(위 주석) proxy 가 실어 둔 가려던 주소를 또 넘겨야 한다. 안
+  // 넘기면 레이아웃에서는 되돌 주소를 알면서 이 화면의 재검증에서는 잃는다.
+  const requestedAddress = (await headers()).get(RETURN_TO_HEADER) ?? undefined;
+  const user = await requireSession(requestedAddress);
   const items = await listImprovementRequests();
 
   return (

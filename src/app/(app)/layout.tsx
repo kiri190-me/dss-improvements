@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { Suspense, type ReactNode } from "react";
 
 import { ServiceMenuBar } from "@dss/ui";
@@ -6,6 +7,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { PortalNotificationBell } from "@/components/PortalNotificationBell";
 import { requireSession } from "@/lib/auth/guards";
 import { portalAppsUrl, thisServiceId } from "@/lib/auth/oidc";
+import { RETURN_TO_HEADER } from "@/lib/auth/proxy-rules";
 import { readServiceMenu } from "@/lib/auth/service-menu-cookie";
 
 /**
@@ -17,7 +19,16 @@ import { readServiceMenu } from "@/lib/auth/service-menu-cookie";
  * 돌지, 액션이 불릴 때 도는 것이 아니다.
  */
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const user = await requireSession();
+  // 로그인하지 않은 채 어떤 주소를 열었어도 로그인을 마치면 그 주소로 돌아가야
+  // 한다. 서버 레이아웃은 지금 주소를 알 방법이 없어서(searchParams 도
+  // pathname 도 받지 않는다), proxy(src/proxy.ts)가 요청 머리말에 실어 둔 값을
+  // 여기서 꺼내 requireSession 에 넘긴다. 쿠키가 아예 없을 때는 proxy 가 이미
+  // 로그인 통로로 보냈으므로 여기 오지 않는다 — 이 길은 **쿠키는 있으나
+  // 무효**(만료·위조)인 경우를 위한 것이다(proxy-rules.ts 머리말 참고).
+  //
+  // 🔴 이 값은 믿지 않는다 — requireSession(→safeReturnTo)이 한 번 더 거른다.
+  const requestedAddress = (await headers()).get(RETURN_TO_HEADER) ?? undefined;
+  const user = await requireSession(requestedAddress);
 
   // 머리말 **안**에 앉는 서비스 오가기 목록. 포털이 로그인 ID 토큰에 실어 보낸
   // 것을 콜백이 별도 서명 쿠키에 구워 두었다(auth/service-menu-cookie.ts).

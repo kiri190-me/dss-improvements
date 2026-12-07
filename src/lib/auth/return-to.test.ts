@@ -87,6 +87,25 @@ test("🔴 로그인 통로 자신을 가리키는 값은 거절한다 — 무�
   }
 });
 
+test("🔴 Bearer 전용 통합 통로를 가리키는 값도 거절한다 — 사람이 볼 화면이 아니다", () => {
+  // 2026-12 에 더했다. /api/integration/… 은 포털이 서버 대 서버로 Bearer
+  // 토큰을 들고 두드리는 통로다(app/api/integration/*/route.ts 의
+  // verifyPortalServiceToken) — 브라우저가 세션 쿠키만 들고 도착하면 JSON
+  // 오류만 본다. "/api/integrations"(끝에 s) 같은 이웃 주소는 받아들여야
+  // 한다 — 토막 단위로 견주는지 함께 본다.
+  for (const value of [
+    "/api/integration",
+    "/api/integration/notifications",
+    "/api/integration/notification-settings",
+    "/API/INTEGRATION/notifications",
+  ]) {
+    assert.equal(safeReturnTo(value), RETURN_TO_FALLBACK, `${value} 를 받아들였다`);
+  }
+
+  // 이웃 주소(끝에 s)는 이 규칙에 걸리지 않아야 한다.
+  assert.equal(safeReturnTo("/api/integrations"), "/api/integrations");
+});
+
 test("🔴 길이 상한을 넘으면 거절한다 — improvements_sso_tx 쿠키가 통째로 싣고 다닌다", () => {
   const atLimit = `/${"a".repeat(RETURN_TO_MAX_LENGTH - 1)}`;
   assert.equal(atLimit.length, RETURN_TO_MAX_LENGTH);
